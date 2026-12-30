@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Skyline</title>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2f5d7c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<script>/* si le jeu ne démarre pas, on le dit au lieu de laisser un écran vide */
+window.addEventListener('error',function(e){if(window.SKOK||!e.message||document.getElementById('skerr'))return;var d=document.createElement('div');d.id='skerr';d.style.cssText='position:fixed;left:16px;right:16px;top:40%;z-index:9999;background:#fff;color:#22303c;border-radius:16px;padding:16px;font:600 15px sans-serif;box-shadow:0 6px 30px rgba(0,0,0,.25);-webkit-user-select:text;user-select:text';d.textContent="Le jeu n'a pas pu démarrer. Envoie une photo de ce message : "+e.message+' ('+e.lineno+':'+e.colno+')';(document.body||document.documentElement).appendChild(d)})</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -904,7 +906,8 @@ CITIES.forEach(c=>c.c=c.c.map(v=>v*MK));
 
 </script>
 <script>
-{
+/* fonction et non simple bloc : les anciens Safari (iOS 16 et avant) perdent les variables d'un bloc */
+(()=>{
 const $=i=>document.getElementById(i);
 /* ---------- mondes créés : chargement au démarrage (avant tout calcul de parcelles) ---------- */
 let WGRID=null;
@@ -1321,7 +1324,17 @@ const escH=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,
 const SKK=/^(sky3(_[0-9]+)?|sky3cur|skyW_.+|skyline_worlds|skyfs)$/;
 function bundle(){try{advance();save()}catch(e){}const d={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(SKK.test(k))d[k]=localStorage.getItem(k)}}catch(e){}return JSON.stringify({app:'Skyline',all:1,saved:new Date().toISOString(),data:d})}
 const packTxt=async t=>{if(typeof CompressionStream==='undefined')return t;const b=new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());return 'SKY1:'+b64e(b)};
-const unpackTxt=async t=>{t=t.trim();if(!t.startsWith('SKY1:'))return t;return await new Response(new Blob([b64d(t.slice(5).replace(/\s+/g,''))]).stream().pipeThrough(new DecompressionStream('gzip'))).text()};
+/* décompression gzip maison : Safari ne sait la faire que depuis iOS 16.4 */
+function gunz(B){if(B[0]!==31||B[1]!==139)throw 0;const f=B[3];let p=10,bb=0,bn=0,n=0;if(f&4)p+=2+B[p]+(B[p+1]<<8);if(f&8)while(B[p++]);if(f&16)while(B[p++]);if(f&2)p+=2;
+  const L=B.length;let out=new Uint8Array((B[L-4]|B[L-3]<<8|B[L-2]<<16|B[L-1]<<24)>>>0);const bits=k=>{while(bn<k){if(p>=L)throw 0;bb|=B[p++]<<bn;bn+=8}const v=bb&((1<<k)-1);bb>>>=k;bn-=k;return v};
+  const huf=l=>{const c=new Uint16Array(16),o=new Uint16Array(16),s=new Uint16Array(l.length);l.forEach(x=>c[x]++);c[0]=0;for(let i=1;i<16;i++)o[i]=o[i-1]+c[i-1];l.forEach((x,i)=>{if(x)s[o[x]++]=i});return {c,s}},sym=h=>{let code=0,first=0,ix=0;for(let i=1;i<16;i++){code|=bits(1);const c=h.c[i];if(code-c<first)return h.s[ix+code-first];ix+=c;first=(first+c)<<1;code<<=1}throw 0};
+  const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13],OR=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  for(let end=0;!end;){end=bits(1);const ty=bits(2);if(ty===0){bb=bn=0;const k=B[p]|B[p+1]<<8;p+=4;out.set(B.subarray(p,p+k),n);n+=k;p+=k;continue}if(ty===3)throw 0;let hl,hd;
+    if(ty===1){const l=new Array(288);for(let i=0;i<288;i++)l[i]=i<144?8:i<256?9:i<280?7:8;hl=huf(l);hd=huf(new Array(30).fill(5))}
+    else{const a=bits(5)+257,b=bits(5)+1,c=bits(4)+4,l=new Array(19).fill(0);for(let i=0;i<c;i++)l[OR[i]]=bits(3);const h=huf(l),q=[];while(q.length<a+b){const s=sym(h);if(s<16)q.push(s);else{const v=s===16?q[q.length-1]:0;let k=s===16?3+bits(2):s===17?3+bits(3):11+bits(7);while(k--)q.push(v)}}hl=huf(q.slice(0,a));hd=huf(q.slice(a,a+b))}
+    for(;;){const s=sym(hl);if(s<256)out[n++]=s;else if(s===256)break;else{let k=LB[s-257]+bits(LE[s-257]);const d=sym(hd);let o=n-DB[d]-bits(DE[d]);if(o<0||n+k>out.length)throw 0;while(k--)out[n++]=out[o++]}}}
+  return new TextDecoder().decode(out)}
+const unpackTxt=async t=>{t=t.trim();if(!t.startsWith('SKY1:'))return t;if(typeof DecompressionStream==='undefined')return gunz(b64d(t.slice(5).replace(/\s+/g,'')));return await new Response(new Blob([b64d(t.slice(5).replace(/\s+/g,''))]).stream().pipeThrough(new DecompressionStream('gzip'))).text()};
 const bunInfo=d=>{const P=Object.keys(d).filter(k=>/^sky3(_[0-9]+)?$/.test(k)).map(k=>{try{return JSON.parse(d[k])}catch(e){return null}}).filter(p=>p&&p.v===3),started=P.filter(p=>p.trade);let W=[];try{W=JSON.parse(d.skyline_worlds||'[]')}catch(e){}return {P,started,W}};
 async function exportSave(){const data=bundle(),I=bunInfo(JSON.parse(data).data),nm='skyline-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json',n=(a,b)=>`${a} ${b}${a>1?'s':''}`;let code=data;try{code=await packTxt(data)}catch(e){}
   $('iox').innerHTML=`<p class="fine"><b>${n(I.started.length,'partie')} et ${n(I.W.length,'monde')}</b> dans cette sauvegarde. Enregistre le fichier, envoie-le sur l'autre appareil (Drive, mail, Bluetooth…), puis ouvre le jeu là-bas et touche « Importer ».</p><button class="bb" id="expF">Enregistrer le fichier</button><button class="bb neutral" id="cpy">Copier le code</button><textarea class="iot" readonly id="expT"></textarea>`;$('expT').value=code;
@@ -4267,9 +4280,12 @@ function stepFall(dt){
 const ease=x=>1-(1-x)**3;
 
 
+/* appareil lent : image un peu moins fine pour rester fluide */
+const PXA={t:[],k:0};
+function pxAuto(d){if(PXA.k>2||d<=0||d>400||document.hidden)return;PXA.t.push(d);if(PXA.t.length<45)return;const m=PXA.t.sort((a,b)=>a-b)[22];PXA.t=[];if(m<42)return;const c=R.getPixelRatio(),n=c>1.5?1.5:c>1.15?1.15:.9;PXA.k++;if(n<c){R.setPixelRatio(n);fit()}}
 function loop(now){
   requestAnimationFrame(loop);if(!R)return;
-  const rdt=Math.min(.05,(now-(loop.l||now))/1000);loop.l=now;WTM.value=(WTM.value+rdt)%4000;if(WE.on&&WE.S){wFrame();return}
+  const fdt=now-(loop.l||now),rdt=Math.min(.05,fdt/1000);loop.l=now;if(now>4000)pxAuto(fdt);WTM.value=(WTM.value+rdt)%4000;if(WE.on&&WE.S){wFrame();return}
   if(st.view!=='play'){const k=Math.min(1,rdt*4);mc.x+=(mc.gx-mc.x)*k;mc.z+=(mc.gz-mc.z)*k;if(mc.gaz!=null){const da=mc.gaz-(mc.az||0);mc.az=Math.abs(da)<.002?mc.gaz:(mc.az||0)+da*Math.min(1,rdt*8)}if(!st.vh){st.vh=1;document.body.classList.add('vhome')}const d=mc.dist*(mc.zoom||2.2),az=mc.az||0;if(C.near!==1||C.far!==5000){C.near=1;C.far=5000;C.updateProjectionMatrix()}
     C.position.set(mc.x+d*Math.cos(mc.el)*Math.sin(az),d*Math.sin(mc.el),mc.z+d*Math.cos(mc.el)*Math.cos(az));C.lookAt(mc.x,0,mc.z);{const vr=d*1.1+24,far=mc.zoom>5;for(const g of FCELLS){g.visible=g.userData.fv&&Math.hypot(g.position.x-mc.x,g.position.z-mc.z)<vr}R.shadowMap.autoUpdate=false;if(MSUN&&!far){const sx=Math.round(mc.x/4)*4,sz=Math.round(mc.z/4)*4,kk=sx+'_'+sz;if(st.shp!==kk){st.shp=kk;MSUN.position.set(sx-19,30,sz+21);MSUN.target.position.set(sx,0,sz-1);MSUN.target.updateMatrixWorld();R.shadowMap.needsUpdate=true}}else if(far&&!st.shFar){R.shadowMap.needsUpdate=true}st.shFar=far?1:0}if(EDG&&mc.zoom<9)EDG.traverse(o=>{if(o.userData.spin)o.rotation.x+=(rdt||0)*1.6});if(TORW.length||WGRID)torTick(rdt||0);if(AN1.g){const v=mc.zoom<9;AN1.g.visible=v;if(v)anmTick(AN1,rdt||0)}if(TRAF){const vis=mc.zoom<9;TRAF.mc.visible=TRAF.mt.visible=vis;if(vis)trafficTick(Math.min(.05,rdt||0))}if(ED.mv&&!ED.drag&&ED.on&&Math.abs(Math.log(mc.zoom/(ED.mv.z||1)))>.3){mvHandles(ED.mv);mvShow()}R.render(M,C);
     const w=cv.clientWidth,h=cv.clientHeight,els=$('pins').children;const far=mc.zoom>3,hid=mc.zoom>9;if(far!==st.pfar){st.pfar=far;$('pins').classList.toggle('far',far)}if(hid!==st.phid){st.phid=hid;$('pins').style.display=hid?'none':''}if(!hid)for(let i=0;i<els.length&&i<PINS.length;i++){const p=PINS[i].p.clone().project(C);els[i].style.transform=`translate3d(${((p.x*.5+.5)*w).toFixed(1)}px,${((-p.y*.5+.5)*h).toFixed(1)}px,0) translate(-50%,calc(-100% - 8px))`;els[i].style.opacity=p.z<1?1:0}
@@ -4330,10 +4346,10 @@ tick();mapRefresh(true);
 function boot(d){if(d&&d.view==='play'&&d.job&&prog.jobs.find(j=>j.id===d.job)){st.mat=d.mat;st.sel=d.sel;openJob(d.job)}else home()}
 window.claude?.hot?.snapshot?.(()=>({view:st.view,job:st.job,mat:st.mat,sel:st.sel}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
-setInterval(tick,1000);
+window.SKOK=1;setInterval(tick,1000);
 document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();else{try{prog.last=Date.now();save()}catch(e){}}});window.addEventListener('pagehide',()=>{try{prog.last=Date.now();save()}catch(e){}});
-}
+})();
 
 </script>
 <div id="wui" hidden><div id="wlist"></div><div id="wed" hidden><div id="wpins"></div><div id="wsel" hidden></div><div id="wtop"><button id="wback">‹ Mondes</button><span><b></b><small></small></span></div>
